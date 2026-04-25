@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="shortcut icon"
+      href="https://img.freepik.com/premium-vector/smart-electric-colorful-logo-design_154073-213.jpg"
+      type="image/x-icon"
+    />
+    <title>Lab Workspace</title>
+  </head>
+  <body>
+    <div id="overlay" onclick="toggleMenu()"></div>
+
+    <aside id="sidebar">
+      <div class="brand">Oshaq Naimat</div>
+      <div id="nav-list"></div>
+    </aside>
+
+    <main id="main-content">
+      <div class="mobile-header">
+        <button class="menu-toggle" onclick="toggleMenu()">☰ Menu</button>
+        <span style="color: var(--accent); font-weight: bold">Logic Lab</span>
+      </div>
+      <div id="view-port" class="project-view"></div>
+    </main>
+
+    <script>
+      const projects = [
+        { id: "gates", name: "Logic Gates", icon: "⧉" },
+        { id: "ha", name: "Half Adder", icon: "◨" },
+        { id: "fa", name: "Full Adder", icon: "◧" },
+        { id: "counter", name: "4-Bit Counter", icon: "🔢" },
+        { id: "calc", name: "8-Bit Calculator", icon: "📟" },
+        { id: "wave", name: "Waveform Analyzer", icon: "〰️" },
+      ];
+
+      const gatesConfig = [
+        { id: "and", name: "AND", logic: (a, b) => a && b },
+        { id: "or", name: "OR", logic: (a, b) => a || b },
+        { id: "not", name: "NOT", logic: (a) => !a, single: true },
+        { id: "nand", name: "NAND", logic: (a, b) => !(a && b) },
+        { id: "nor", name: "NOR", logic: (a, b) => !(a || b) },
+        { id: "xor", name: "XOR", logic: (a, b) => a ^ b },
+        { id: "xnor", name: "XNOR", logic: (a, b) => !(a ^ b) },
+      ];
+
+      let activeProject = "gates";
+      let gateStates = {};
+      let adderStates = {
+        ha: { a: false, b: false },
+        fa: { a: false, b: false, cin: false },
+      };
+      let counterState = {
+        bits: [0, 0, 0, 0],
+        autoTick: false,
+        interval: null,
+      };
+
+      let calcState = {
+        current: "0",
+        prev: "",
+        op: null,
+      };
+
+      let waveState = {
+        mode: "rectangular",
+        vh: 5,
+        vl: -5,
+        th: 20,
+        tl: 10,
+      };
+
+      let waveCanvasCtx = null;
+
+      gatesConfig.forEach((g) => (gateStates[g.id] = { a: false, b: false }));
+
+      function init() {
+        renderSidebar();
+        renderProject();
+      }
+
+      function toggleMenu() {
+        document.getElementById("sidebar").classList.toggle("open");
+        document.getElementById("overlay").classList.toggle("active");
+      }
+
+      function switchProject(id) {
+        activeProject = id;
+        renderSidebar();
+        renderProject();
+        if (window.innerWidth <= 768) toggleMenu();
+      }
+
+      /* --- Logic Functions --- */
+      function toggleGateInput(gateId, input) {
+        gateStates[gateId][input] = !gateStates[gateId][input];
+        renderProject();
+      }
+
+      function toggleAdderInput(type, input) {
+        adderStates[type][input] = !adderStates[type][input];
+        renderProject();
+      }
+
+      function tickCounter() {
+        let carry = 1;
+        for (let i = 0; i < counterState.bits.length; i++) {
+          if (carry === 1) {
+            if (counterState.bits[i] === 1) {
+              counterState.bits[i] = 0;
+              carry = 1;
+            } else {
+              counterState.bits[i] = 1;
+              carry = 0;
+            }
+          }
+        }
+        renderProject();
+      }
+
+      function toggleAutoTick() {
+        counterState.autoTick = !counterState.autoTick;
+        if (counterState.autoTick) {
+          counterState.interval = setInterval(tickCounter, 1000);
+        } else {
+          clearInterval(counterState.interval);
+        }
+        renderProject();
+      }
+
+      function resetCounter() {
+        counterState.bits = [0, 0, 0, 0];
+        if (counterState.autoTick) toggleAutoTick();
+        renderProject();
+      }
+
+      /* --- Calculator Logic --- */
+      function calcNum(n) {
+        if (calcState.current === "0") calcState.current = n.toString();
+        else calcState.current += n.toString();
+        renderProject();
+      }
+
+      function calcOp(op) {
+        calcState.op = op;
+        calcState.prev = calcState.current;
+        calcState.current = "0";
+        renderProject();
+      }
+
+      function calcClear() {
+        calcState = { current: "0", prev: "", op: null };
+        renderProject();
+      }
+
+      function calcSolve() {
+        let result;
+        const p = parseInt(calcState.prev);
+        const c = parseInt(calcState.current);
+        if (isNaN(p) || !calcState.op) return;
+
+        switch (calcState.op) {
+          case "+":
+            result = p + c;
+            break;
+          case "-":
+            result = p - c;
+            break;
+          case "*":
+            result = p * c;
+            break;
+          case "/":
+            result = c !== 0 ? Math.floor(p / c) : 0;
+            break;
+        }
+        calcState.current = result.toString();
+        calcState.op = null;
+        renderProject();
+      }
+
+      /* --- Waveform Logic --- */
+      function setWaveMode(mode, btn) {
+        waveState.mode = mode;
+        document
+          .querySelectorAll(".wave-mode-btn")
+          .forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("waveModeTitle").innerText =
+          mode.charAt(0).toUpperCase() + mode.slice(1) + " Wave";
+        document.getElementById("waveTlGroup").style.display =
+          mode === "rectangular" ? "block" : "none";
+        document.getElementById("waveThLabel").innerText =
+          mode === "rectangular" ? "Time High (ms)" : "Full Period (ms)";
+        updateWaveDisplay();
+      }
+
+      function updateWaveDisplay() {
+        const vh = parseFloat(document.getElementById("waveVh").value) || 0;
+        const vl = parseFloat(document.getElementById("waveVl").value) || 0;
+        const th = Math.max(
+          0.1,
+          parseFloat(document.getElementById("waveTh").value) || 1,
+        );
+        const tl = Math.max(
+          0.1,
+          parseFloat(document.getElementById("waveTl")?.value) || 1,
+        );
+
+        waveState.vh = vh;
+        waveState.vl = vl;
+        waveState.th = th;
+        waveState.tl = tl;
+
+        let totalPeriod = waveState.mode === "rectangular" ? th + tl : th;
+        let dutyCycle =
+          waveState.mode === "rectangular" ? (th / totalPeriod) * 100 : 50;
+        let frequency = 1000 / totalPeriod;
+
+        document.getElementById("wavePeriod").innerText =
+          totalPeriod.toFixed(1);
+        document.getElementById("waveDuty").innerText = dutyCycle.toFixed(1);
+        document.getElementById("waveFreq").innerText = frequency.toFixed(1);
+        document.getElementById("waveVpp").innerText = (vh - vl).toFixed(1);
+
+        drawWaveform(vh, vl, th, tl, totalPeriod);
+      }
+
+      function drawWaveform(vh, vl, th, tl, period) {
+        const canvas = document.getElementById("waveCanvas");
+        if (!canvas) return;
+
+        const ctx = canvas.getContext("2d");
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+
+        const w = canvas.width,
+          h = canvas.height;
+        const padL = 100,
+          padR = 60,
+          padT = 70,
+          padB = 90;
+        const centerY = h / 2;
+        const drawW = w - padL - padR;
+        const drawH = h - padT - padB;
+        const scaleX = drawW / (period * 2.5);
+        const scaleY = drawH / 20;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // --- GRID AND AXES ---
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 1;
+        ctx.font = "11px sans-serif";
+
+        // Vertical Grid Lines (Time)
+        for (let t = 0; t <= period * 2.5; t += period / 2) {
+          let x = padL + t * scaleX;
+          if (x > w - padR + 5) break;
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, h - padB);
+          ctx.stroke();
+
+          ctx.fillStyle = "#64748b";
+          ctx.textAlign = "center";
+          ctx.fillText(t.toFixed(0) + "ms", x, h - padB + 25);
+        }
+
+        // Horizontal Grid Lines (Voltage)
+        for (let v = -10; v <= 10; v += 2) {
+          let y = centerY - v * scaleY;
+          if (y < padT - 5 || y > h - padB + 5) continue;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+
+          ctx.fillStyle = "#64748b";
+          ctx.textAlign = "right";
+          ctx.font = "10px sans-serif";
+          ctx.fillText(v + "V", padL - 15, y + 4);
+        }
+
+        // --- AXIS LINES ---
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        // Y-Axis
+        ctx.beginPath();
+        ctx.moveTo(padL, padT);
+        ctx.lineTo(padL, h - padB);
+        ctx.stroke();
+        // X-Axis
+        ctx.beginPath();
+        ctx.moveTo(padL, centerY);
+        ctx.lineTo(w - padR, centerY);
+        ctx.stroke();
+
+        // --- AXIS LABELS ---
+        ctx.font = "bold 12px sans-serif";
+        ctx.fillStyle = "#94a3b8";
+
+        // Y-Axis Label (Vertical)
+        ctx.save();
+        ctx.translate(25, centerY);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.fillText("AMPLITUDE (V)", 0, 0);
+        ctx.restore();
+
+        // X-Axis Label (Horizontal)
+        ctx.textAlign = "center";
+        ctx.fillText("TIME (ms)", padL + drawW / 2, h - 30);
+
+        // --- GROUND REFERENCE (0V line) ---
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(padL, centerY);
+        ctx.lineTo(w - padR, centerY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // --- MEASUREMENT BRACKETS ---
+        // Period Bracket (Yellow)
+        ctx.strokeStyle = "#fbbf24";
+        ctx.fillStyle = "#fbbf24";
+        ctx.lineWidth = 1.5;
+        const pStartX = padL;
+        const pEndX = padL + period * scaleX;
+        if (pEndX < w - padR + 10) {
+          ctx.beginPath();
+          ctx.moveTo(pStartX, padT - 15);
+          ctx.lineTo(pStartX, padT - 35);
+          ctx.lineTo(pEndX, padT - 35);
+          ctx.lineTo(pEndX, padT - 15);
+          ctx.stroke();
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(
+            `T = ${period.toFixed(1)}ms`,
+            pStartX + (period * scaleX) / 2,
+            padT - 42,
+          );
+        }
+
+        // Vpp Bracket (Pink)
+        ctx.strokeStyle = "#f472b6";
+        ctx.fillStyle = "#f472b6";
+        const vppX = w - 40;
+        const vhY = centerY - vh * scaleY;
+        const vlY = centerY - vl * scaleY;
+        ctx.beginPath();
+        ctx.moveTo(vppX - 8, vhY);
+        ctx.lineTo(vppX, vhY);
+        ctx.lineTo(vppX, vlY);
+        ctx.lineTo(vppX - 8, vlY);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(vppX + 20, centerY);
+        ctx.rotate(Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.font = "bold 10px sans-serif";
+        ctx.fillText(`Vpp = ${(vh - vl).toFixed(1)}V`, 0, 0);
+        ctx.restore();
+
+        // --- WAVEFORM ---
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+
+        if (waveState.mode === "rectangular") {
+          let x = padL;
+          ctx.moveTo(x, centerY - vl * scaleY);
+          for (let i = 0; i < 4; i++) {
+            ctx.lineTo(x, centerY - vh * scaleY);
+            x += th * scaleX;
+            ctx.lineTo(x, centerY - vh * scaleY);
+            ctx.lineTo(x, centerY - vl * scaleY);
+            x += tl * scaleX;
+            ctx.lineTo(x, centerY - vl * scaleY);
+          }
+        } else if (waveState.mode === "sinusoidal") {
+          const amp = (vh - vl) / 2;
+          const off = (vh + vl) / 2;
+          for (let i = 0; i <= drawW; i++) {
+            let t = i / scaleX;
+            let y =
+              centerY -
+              (off + amp * Math.sin((2 * Math.PI * t) / period)) * scaleY;
+            if (i === 0) ctx.moveTo(padL + i, y);
+            else ctx.lineTo(padL + i, y);
+          }
+        } else if (waveState.mode === "triangular") {
+          const amp = (vh - vl) / 2;
+          const off = (vh + vl) / 2;
+          for (let i = 0; i <= drawW; i++) {
+            let t = i / scaleX;
+            let phase = (t % period) / period;
+            let val =
+              phase < 0.25
+                ? 4 * phase
+                : phase < 0.75
+                  ? 2 - 4 * phase
+                  : 4 * phase - 4;
+            let y = centerY - (off + amp * val) * scaleY;
+            if (i === 0) ctx.moveTo(padL + i, y);
+            else ctx.lineTo(padL + i, y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      /* --- UI Rendering --- */
+      function renderSidebar() {
+        const nav = document.getElementById("nav-list");
+        nav.innerHTML = projects
+          .map(
+            (p) => `
+                  <div class="nav-item ${activeProject === p.id ? "active" : ""}" onclick="switchProject('${p.id}')">
+                      <span>${p.icon}</span> ${p.name}
+                  </div>
+                  `,
+          )
+          .join("");
+      }
+
+      function renderProject() {
+        const vp = document.getElementById("view-port");
+
+        if (activeProject === "gates") {
+          vp.innerHTML = `<h1>Standard Logic Gates</h1><div class="grid"></div>`;
+          const grid = vp.querySelector(".grid");
+          gatesConfig.forEach((gate) => {
+            const s = gateStates[gate.id];
+            const out = gate.logic(s.a, s.b);
+            grid.innerHTML += `
+                      <div class="gate-card">
+                          <h3>${gate.name}</h3>
+                          <div class="controls">
+                          <button class="${s.a ? "active" : ""}" onclick="toggleGateInput('${gate.id}', 'a')">A: ${s.a ? 1 : 0}</button>
+                          ${!gate.single ? `<button class="${s.b ? "active" : ""}" onclick="toggleGateInput('${gate.id}', 'b')">B: ${s.b ? 1 : 0}</button>` : ""}
+                          </div>
+                          <div class="bulb ${out ? "on" : ""}"></div>
+                          <div>Output: ${out ? 1 : 0}</div>
+                      </div>`;
+          });
+        } else if (activeProject === "ha") {
+          const s = adderStates.ha;
+          const sum = s.a ^ s.b;
+          const carry = s.a && s.b;
+          vp.innerHTML = `
+                      <h1>Half Adder</h1>
+                      <div class="adder-card" style="max-width: 400px; margin: auto;">
+                      <div class="controls">
+                          <button class="${s.a ? "active" : ""}" onclick="toggleAdderInput('ha', 'a')">A: ${s.a ? 1 : 0}</button>
+                          <button class="${s.b ? "active" : ""}" onclick="toggleAdderInput('ha', 'b')">B: ${s.b ? 1 : 0}</button>
+                      </div>
+                      <div class="indicator-group">
+                          <div class="led-indicator">Sum: <div class="small-led ${sum ? "on" : ""}"></div></div>
+                          <div class="led-indicator">Carry: <div class="small-led ${carry ? "on" : ""}"></div></div>
+                      </div>
+                      </div>`;
+        } else if (activeProject === "fa") {
+          const s = adderStates.fa;
+          const sum = s.a ^ s.b ^ s.cin;
+          const carry = (s.a && s.b) || (s.cin && s.a ^ s.b);
+          vp.innerHTML = `
+                      <h1>Full Adder</h1>
+                      <div class="adder-card" style="max-width: 400px; margin: auto;">
+                      <div class="controls">
+                          <button class="${s.a ? "active" : ""}" onclick="toggleAdderInput('fa', 'a')">A: ${s.a ? 1 : 0}</button>
+                          <button class="${s.b ? "active" : ""}" onclick="toggleAdderInput('fa', 'b')">B: ${s.b ? 1 : 0}</button>
+                          <button class="${s.cin ? "active" : ""}" onclick="toggleAdderInput('fa', 'cin')">Cin: ${s.cin ? 1 : 0}</button>
+                      </div>
+                      <div class="indicator-group">
+                          <div class="led-indicator">Sum: <div class="small-led ${sum ? "on" : ""}"></div></div>
+                          <div class="led-indicator">Carry Out: <div class="small-led ${carry ? "on" : ""}"></div></div>
+                      </div>
+                      </div>`;
+        } else if (activeProject === "counter") {
+          const decimal = counterState.bits.reduce(
+            (acc, bit, i) => acc + bit * Math.pow(2, i),
+            0,
+          );
+          vp.innerHTML = `
+                      <h1>4-Bit Binary Counter</h1>
+                      <div class="counter-layout">
+                      <div class="decimal-box">${decimal}</div>
+                      <div class="bit-display">
+                          ${counterState.bits
+                            .map(
+                              (bit, i) => `
+                          <div style="text-align:center">
+                              <div class="bulb ${bit ? "on" : ""}"></div>
+                              <div style="font-size:0.8rem; opacity:0.7">2<sup>${i}</sup></div>
+                              <div style="color:var(--accent); font-weight:bold">${bit}</div>
+                          </div>`,
+                            )
+                            .join("")}
+                      </div>
+                      <div class="controls">
+                          <button class="btn-accent" onclick="tickCounter()">Pulse</button>
+                          <button class="${counterState.autoTick ? "active" : ""}" onclick="toggleAutoTick()">${counterState.autoTick ? "Stop Clock" : "Auto-Tick"}</button>
+                          <button style="background:#ef4444" onclick="resetCounter()">Reset</button>
+                      </div>
+                      </div>`;
+        } else if (activeProject === "calc") {
+          const val = parseInt(calcState.current) || 0;
+          const normalizedVal = ((val % 256) + 256) % 256;
+          const binaryStr = normalizedVal.toString(2).padStart(8, "0");
+          const bits = binaryStr.split("").reverse();
+          vp.innerHTML = `
+                      <h1>8-Bit Logic Calculator</h1>
+                      <div class="calc-workspace">
+                          <div class="decimal-box">${normalizedVal}</div>
+                          <div class="binary-strip">
+                              ${bits
+                                .map(
+                                  (bit, i) => `
+                                  <div class="bit-unit">
+                                      <div class="bulb ${bit === "1" ? "on" : ""}" style="width:40px; height:40px;"></div>
+                                      <div class="bit-label">2<sup>${i}</sup></div>
+                                      <div class="bit-value">${bit}</div>
+                                  </div>`,
+                                )
+                                .join("")}
+                          </div>
+                          <div class="calc-grid">
+                              <button class="btn-danger" onclick="calcClear()">C</button>
+                              <button class="btn-operator" onclick="calcOp('/')">÷</button>
+                              <button class="btn-operator" onclick="calcOp('*')">×</button>
+                              <button class="btn-operator" onclick="calcOp('-')">-</button>
+                              <button onclick="calcNum(7)">7</button><button onclick="calcNum(8)">8</button><button onclick="calcNum(9)">9</button>
+                              <button class="btn-operator" onclick="calcOp('+')">+</button>
+                              <button onclick="calcNum(4)">4</button><button onclick="calcNum(5)">5</button><button onclick="calcNum(6)">6</button><button onclick="calcNum(0)">0</button>
+                              <button onclick="calcNum(1)">1</button><button onclick="calcNum(2)">2</button><button onclick="calcNum(3)">3</button>
+                              <button style="visibility:hidden"></button>
+                              <button class="btn-compute" onclick="calcSolve()">COMPUTE RESULT</button>
+                          </div>
+                          ${val > 255 || val < 0 ? `<div style="color:#fbbf24; font-size:0.8rem; font-weight:bold;">8-BIT OVERFLOW</div>` : ""}
+                      </div>`;
+        } else if (activeProject === "wave") {
+          vp.innerHTML = `
+            <h1>Advanced Waveform Analyzer Pro</h1>
+            <div class="waveform-container">
+              <div class="wave-sidebar">
+                <h2 id="waveModeTitle">Rectangular Wave</h2>
+                <div class="wave-input-group">
+                  <label>Voltage High (V)</label>
+                  <input type="number" id="waveVh" value="5" step="0.5" oninput="updateWaveDisplay()" />
+                </div>
+                <div class="wave-input-group">
+                  <label>Voltage Low (V)</label>
+                  <input type="number" id="waveVl" value="-5" step="0.5" oninput="updateWaveDisplay()" />
+                </div>
+                <div class="wave-input-group">
+                  <label id="waveThLabel">Time High (ms)</label>
+                  <input type="number" id="waveTh" value="20" min="1" oninput="updateWaveDisplay()" />
+                </div>
+                <div class="wave-input-group" id="waveTlGroup">
+                  <label>Time Low (ms)</label>
+                  <input type="number" id="waveTl" value="10" min="1" oninput="updateWaveDisplay()" />
+                </div>
+                <div class="wave-stats">
+                  <p>Period (T): <b id="wavePeriod">30</b> ms</p>
+                  <p>Duty Cycle: <b id="waveDuty">66.7</b>%</p>
+                  <p>Frequency: <b id="waveFreq">33.3</b> Hz</p>
+                  <p>V Peak-to-Peak: <b id="waveVpp">10</b> V</p>
+                </div>
+              </div>
+              <div class="wave-main">
+                <canvas id="waveCanvas" class="wave-canvas"></canvas>
+                <div class="wave-button-group">
+                  <button class="wave-mode-btn active" onclick="setWaveMode('rectangular', this)">Rectangular</button>
+                  <button class="wave-mode-btn" onclick="setWaveMode('sinusoidal', this)">Sinusoidal</button>
+                  <button class="wave-mode-btn" onclick="setWaveMode('triangular', this)">Triangular</button>
+                </div>
+              </div>
+            </div>
+          `;
+          setTimeout(updateWaveDisplay, 100);
+        }
+      }
+
+      window.onload = init;
+      window.onresize = () => {
+        if (activeProject === "wave") updateWaveDisplay();
+      };
+    </script>
+  </body>
+</html>
